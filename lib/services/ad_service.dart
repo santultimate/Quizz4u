@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'unified_audio_service_optimized.dart'; // ⚡ OPTIMISÉ
 import '../config/admob_config.dart';
@@ -92,49 +94,45 @@ class AdService {
 
   // Créer une publicité interstitielle
   static InterstitialAd? _interstitialAd;
+  static bool _isLoadingInterstitial = false;
+
+  /// Vrai pendant qu'une pub plein écran (interstitielle ou récompensée)
+  /// est affichée. Le quiz s'en sert pour mettre son chrono en pause.
+  static final ValueNotifier<bool> isFullScreenAdShowing =
+      ValueNotifier<bool>(false);
 
   static Future<void> loadInterstitialAd() async {
+    // Une pub déjà prête ou un chargement en cours : ne pas en redemander une
+    // (sinon la précédente est écrasée sans être affichée ni libérée).
+    if (_interstitialAd != null || _isLoadingInterstitial) {
+      return;
+    }
+
     try {
       if (!await AdPolicy.canShow(AdFormat.interstitial)) {
         return;
       }
 
       print('[AdService] 🔄 Chargement publicité interstitielle...');
+      _isLoadingInterstitial = true;
 
       await InterstitialAd.load(
         adUnitId: interstitialAdUnitId,
         request: const AdRequest(),
         adLoadCallback: InterstitialAdLoadCallback(
           onAdLoaded: (ad) {
+            _isLoadingInterstitial = false;
+            _interstitialAd?.dispose();
             _interstitialAd = ad;
             print('[AdService] ✅ Interstitielle chargée avec succès');
-
-            // Configurer les callbacks
-            ad.fullScreenContentCallback = FullScreenContentCallback(
-              onAdDismissedFullScreenContent: (ad) {
-                print('[AdService] 📺 Publicité interstitielle fermée');
-                ad.dispose();
-                _interstitialAd = null;
-                // Recharger automatiquement
-                loadInterstitialAd();
-              },
-              onAdFailedToShowFullScreenContent: (ad, error) {
-                print('[AdService] ❌ Erreur affichage interstitielle: $error');
-                ad.dispose();
-                _interstitialAd = null;
-                // Recharger automatiquement
-                loadInterstitialAd();
-              },
-            );
           },
           onAdFailedToLoad: (error) {
+            _isLoadingInterstitial = false;
             print('[AdService] ❌ Interstitielle échouée: $error');
-            print('[AdService] 📊 Code d\'erreur: ${error.code}');
-            print('[AdService] 📊 Message: ${error.message}');
             _interstitialAd = null;
 
-            // Recharger après un délai en cas d'échec
-            Future.delayed(const Duration(seconds: 30), () {
+            // Nouvelle tentative plus tard en cas d'échec
+            Future.delayed(const Duration(seconds: 60), () {
               print(
                   '[AdService] 🔄 Nouvelle tentative de chargement interstitielle...');
               loadInterstitialAd();
@@ -143,74 +141,99 @@ class AdService {
         ),
       );
     } catch (e) {
+      _isLoadingInterstitial = false;
       print('[AdService] ❌ Erreur chargement interstitielle: $e');
       _interstitialAd = null;
     }
   }
 
-  static Future<void> showInterstitialAd() async {
+  /// Affiche l'interstitielle si elle est prête et attend sa fermeture.
+  /// Retourne true si une pub a réellement été affichée.
+  static Future<bool> showInterstitialAd() async {
     print('[AdService] 📺 Tentative d\'affichage publicité interstitielle');
 
     if (!await AdPolicy.canShow(AdFormat.interstitial)) {
-      return;
+      return false;
     }
 
-    // Indiquer qu'une publicité commence
-    UnifiedAudioServiceOptimized.instance.setAdPlaying(true);
-
-    // Arrêter la musique de fond avant la publicité
-    await UnifiedAudioServiceOptimized.instance.stopBackgroundMusic();
-
-    if (_interstitialAd != null) {
-      try {
-        await _interstitialAd!.show();
-        _interstitialAd = null;
-        print('[AdService] ✅ Publicité interstitielle affichée avec succès');
-
-        // Recharger une nouvelle publicité
-        await loadInterstitialAd();
-      } catch (e) {
-        print('[AdService] ❌ Erreur affichage interstitielle: $e');
-      }
-    } else {
+    final ad = _interstitialAd;
+    if (ad == null) {
       print('[AdService] ⚠️ Aucune publicité interstitielle disponible');
+      loadInterstitialAd();
+      return false;
     }
+    _interstitialAd = null;
 
-    // Attendre un peu avant de reprendre la musique
-    await Future.delayed(const Duration(milliseconds: 500));
+    final closed = Completer<bool>();
+    ad.fullScreenContentCallback = FullScreenContentCallback(
+      onAdDismissedFullScreenContent: (ad) {
+        print('[AdService] 📺 Publicité interstitielle fermée');
+        ad.dispose();
+        if (!closed.isCompleted) closed.complete(true);
+      },
+      onAdFailedToShowFullScreenContent: (ad, error) {
+        print('[AdService] ❌ Erreur affichage interstitielle: $error');
+        ad.dispose();
+        if (!closed.isCompleted) closed.complete(false);
+      },
+    );
 
-    // Indiquer que la publicité est terminée
-    UnifiedAudioServiceOptimized.instance.setAdPlaying(false);
+    // Coupe la musique (et mémorise si elle jouait) pendant la pub
+    UnifiedAudioServiceOptimized.instance.setAdPlaying(true);
+    isFullScreenAdShowing.value = true;
 
-    // Reprendre la musique de fond après la publicité
-    await UnifiedAudioServiceOptimized.instance.playBackgroundMusic();
-    print('[AdService] 🎵 Reprise de la musique après publicité');
+    bool shown = false;
+    try {
+      await ad.show();
+      // Attendre que l'utilisateur ferme la pub avant de reprendre
+      shown = await closed.future.timeout(
+        const Duration(minutes: 3),
+        onTimeout: () => true,
+      );
+    } catch (e) {
+      print('[AdService] ❌ Erreur affichage interstitielle: $e');
+    } finally {
+      isFullScreenAdShowing.value = false;
+      // Relance la musique seulement si elle jouait avant la pub
+      UnifiedAudioServiceOptimized.instance.setAdPlaying(false);
+      // Précharger la suivante
+      loadInterstitialAd();
+    }
+    return shown;
   }
 
   // Créer une publicité récompensée
   static RewardedAd? _rewardedAd;
+  static bool _isLoadingRewarded = false;
 
   static Future<void> loadRewardedAd() async {
+    if (_rewardedAd != null || _isLoadingRewarded) {
+      return;
+    }
     try {
       if (!await AdPolicy.canShow(AdFormat.rewarded)) {
         return;
       }
 
+      _isLoadingRewarded = true;
       await RewardedAd.load(
         adUnitId: rewardedAdUnitId,
         request: const AdRequest(),
         rewardedAdLoadCallback: RewardedAdLoadCallback(
           onAdLoaded: (ad) {
+            _isLoadingRewarded = false;
             _rewardedAd = ad;
             print('[AdService] ✅ Récompensée chargée avec succès');
           },
           onAdFailedToLoad: (error) {
+            _isLoadingRewarded = false;
             print('[AdService] ❌ Récompensée échouée: $error');
             _rewardedAd = null;
           },
         ),
       );
     } catch (e) {
+      _isLoadingRewarded = false;
       print('[AdService] ❌ Erreur chargement récompensée: $e');
     }
   }
@@ -222,34 +245,42 @@ class AdService {
       return;
     }
 
-    if (_rewardedAd != null) {
-      try {
-        _rewardedAd!.fullScreenContentCallback = FullScreenContentCallback(
-          onAdDismissedFullScreenContent: (ad) {
-            ad.dispose();
-            _rewardedAd = null;
-            // Recharger une nouvelle publicité
-            loadRewardedAd();
-          },
-          onAdFailedToShowFullScreenContent: (ad, error) {
-            ad.dispose();
-            _rewardedAd = null;
-            // Recharger une nouvelle publicité
-            loadRewardedAd();
-          },
-        );
-
-        await _rewardedAd!.show(
-          onUserEarnedReward: (_, reward) {
-            onRewarded();
-          },
-        );
-        print('[AdService] ✅ Publicité récompensée affichée');
-      } catch (e) {
-        print('[AdService] ❌ Erreur affichage récompensée: $e');
-      }
-    } else {
+    final ad = _rewardedAd;
+    if (ad == null) {
       print('[AdService] ⚠️ Aucune publicité récompensée disponible');
+      return;
+    }
+    _rewardedAd = null;
+
+    final closed = Completer<void>();
+    ad.fullScreenContentCallback = FullScreenContentCallback(
+      onAdDismissedFullScreenContent: (ad) {
+        ad.dispose();
+        if (!closed.isCompleted) closed.complete();
+      },
+      onAdFailedToShowFullScreenContent: (ad, error) {
+        print('[AdService] ❌ Erreur affichage récompensée: $error');
+        ad.dispose();
+        if (!closed.isCompleted) closed.complete();
+      },
+    );
+
+    UnifiedAudioServiceOptimized.instance.setAdPlaying(true);
+    isFullScreenAdShowing.value = true;
+    try {
+      await ad.show(
+        onUserEarnedReward: (_, reward) {
+          onRewarded();
+        },
+      );
+      await closed.future.timeout(const Duration(minutes: 3), onTimeout: () {});
+      print('[AdService] ✅ Publicité récompensée affichée');
+    } catch (e) {
+      print('[AdService] ❌ Erreur affichage récompensée: $e');
+    } finally {
+      isFullScreenAdShowing.value = false;
+      UnifiedAudioServiceOptimized.instance.setAdPlaying(false);
+      loadRewardedAd();
     }
   }
 

@@ -30,11 +30,18 @@ class EnhancedPurchaseService {
 
   // Initialiser le service d'achat amélioré
   static Future<void> initialize() async {
+    // Déjà initialisé : ne pas ajouter un second écouteur d'achats
+    // (sinon chaque achat serait traité plusieurs fois).
+    if (_isInitialized) {
+      if (_products.isEmpty) await _loadProducts();
+      return;
+    }
     try {
       _isAvailable = await _inAppPurchase.isAvailable();
       print('[EnhancedPurchase] 🛒 Achats in-app disponibles: $_isAvailable');
 
       if (_isAvailable) {
+        await _subscription?.cancel();
         _subscription = _inAppPurchase.purchaseStream.listen(
           _onPurchaseUpdate,
           onDone: () => _subscription?.cancel(),

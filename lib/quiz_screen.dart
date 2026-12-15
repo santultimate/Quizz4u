@@ -134,7 +134,8 @@ class QuizPage extends StatefulWidget {
   _QuizPageState createState() => _QuizPageState();
 }
 
-class _QuizPageState extends State<QuizPage> with TickerProviderStateMixin {
+class _QuizPageState extends State<QuizPage>
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   int currentQuestionIndex = 0;
   int score = 0;
   int correctAnswers = 0; // Ajouter le compteur de bonnes réponses
@@ -152,7 +153,8 @@ class _QuizPageState extends State<QuizPage> with TickerProviderStateMixin {
   // 🎲 Stocker les réponses mélangées pour chaque question
   final Map<int, List<MapEntry<String, bool>>> _shuffledAnswers = {};
 
-  late Timer _timer;
+  Timer? _timer;
+  bool _appInBackground = false; // ⏸️ chrono suspendu hors de l'écran
   late Timer _audioSettingsTimer;
   late AnimationController _timerController;
   late AnimationController _questionController;
@@ -177,6 +179,7 @@ class _QuizPageState extends State<QuizPage> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     Logger.debug('QuizScreen', 'initState - initialisation');
     _initializeAnimations();
     _loadTimerDuration(); // ⏱️ Charger la durée du timer depuis les paramètres
@@ -477,7 +480,19 @@ class _QuizPageState extends State<QuizPage> with TickerProviderStateMixin {
       _speakQuestion();
     }
 
+    _startCountdown();
+  }
+
+  /// (Re)lance le décompte d'une seconde. Annule toujours l'ancien timer
+  /// pour qu'il n'y en ait jamais deux en même temps.
+  void _startCountdown() {
+    _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      // Le chrono ne tourne pas pendant une pub plein écran ni quand
+      // l'application est en arrière-plan.
+      if (_appInBackground || AdService.isFullScreenAdShowing.value) {
+        return;
+      }
       if (!isPaused && !isGameOver && !_isAnswering) {
         // ✅ Ajout vérification _isAnswering
         if (this.timer == 0) {
@@ -512,6 +527,7 @@ class _QuizPageState extends State<QuizPage> with TickerProviderStateMixin {
     setState(() {
       isPaused = true;
     });
+    _timer?.cancel();
     _timerController.stop();
     MultilingualTTSService.stop();
     setState(() {
@@ -532,6 +548,7 @@ class _QuizPageState extends State<QuizPage> with TickerProviderStateMixin {
     setState(() {
       isPaused = false;
     });
+    _startCountdown();
     _timerController.forward();
     // Reprendre la lecture TTS si activée
     if (_ttsEnabled && currentQuestions.isNotEmpty) {
@@ -542,6 +559,8 @@ class _QuizPageState extends State<QuizPage> with TickerProviderStateMixin {
   void _restartGame() async {
     // ✅ Check mounted avant setState
     if (!mounted) return;
+
+    _timer?.cancel(); // ⏱️ jamais deux chronos en parallèle
 
     setState(() {
       currentQuestionIndex = 0;
@@ -593,7 +612,7 @@ class _QuizPageState extends State<QuizPage> with TickerProviderStateMixin {
 
       // ⏱️ S'assurer que l'ancien timer est bien annulé avant d'en créer un nouveau
       try {
-        _timer.cancel();
+        _timer?.cancel();
       } catch (e) {
         Logger.debug('QuizScreen', '⚠️ Timer déjà annulé: $e');
       }
@@ -636,7 +655,7 @@ class _QuizPageState extends State<QuizPage> with TickerProviderStateMixin {
     Logger.debug('QuizScreen', '🔒 Réponse verrouillée');
 
     // ⏸️ ARRÊTER LE TIMER IMMÉDIATEMENT quand on répond
-    _timer.cancel();
+    _timer?.cancel();
     _timerController.stop();
     Logger.debug('QuizScreen', '⏸️ Timer arrêté - réponse donnée');
 
@@ -821,7 +840,7 @@ class _QuizPageState extends State<QuizPage> with TickerProviderStateMixin {
     setState(() {
       isGameOver = true;
     });
-    _timer.cancel();
+    _timer?.cancel();
     _timerController.stop();
 
     // Arrêter la musique de fond à la fin du jeu
@@ -1473,12 +1492,25 @@ class _QuizPageState extends State<QuizPage> with TickerProviderStateMixin {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final inBackground = state != AppLifecycleState.resumed;
+    if (inBackground == _appInBackground) return;
+    _appInBackground = inBackground;
+    if (inBackground) {
+      _timerController.stop();
+    } else if (!isPaused && !isGameOver && !_isAnswering && mounted) {
+      _timerController.forward();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     Logger.debug('QuizScreen', '🧹 Début du nettoyage des ressources...');
 
     // ✅ Annuler les timers de manière sécurisée
     try {
-      _timer.cancel();
+      _timer?.cancel();
       Logger.debug('QuizScreen', '✅ Timer principal annulé');
     } catch (e) {
       Logger.debug('QuizScreen', '⚠️ Erreur annulation timer: $e');
@@ -1577,7 +1609,7 @@ class _QuizPageState extends State<QuizPage> with TickerProviderStateMixin {
     }
 
     if (isPaused) {
-      _timer.cancel();
+      _timer?.cancel();
       _timerController.stop();
       _showPauseDialog();
     } else {
