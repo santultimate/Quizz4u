@@ -422,11 +422,12 @@ class FadeSlideTransition extends StatelessWidget {
 
     return FadeTransition(
       opacity: animation,
-      child: Transform.translate(
-        offset: Tween<Offset>(
-          begin: offset,
-          end: Offset.zero,
-        ).animate(animation).value,
+      child: AnimatedBuilder(
+        animation: animation,
+        builder: (context, child) => Transform.translate(
+          offset: offset * (1 - animation.value),
+          child: child,
+        ),
         child: child,
       ),
     );

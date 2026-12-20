@@ -1973,7 +1973,10 @@ class _QuizPageState extends State<QuizPage>
                               ),
                               const SizedBox(height: 12), // Réduit de 20 à 12
                               Text(
-                                question.question,
+                                // Espace insécable : le « ? » ne passe pas
+                                // seul à la ligne.
+                                question.question
+                                    .replaceAll(RegExp(r' (?=[?!:»])'), '\u00A0'),
                                 style: const TextStyle(
                                   fontSize: 20, // Réduit de 22 à 20
                                   color: Colors.white,

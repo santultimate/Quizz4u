@@ -366,20 +366,21 @@ class _SettingsScreenState extends State<SettingsScreen>
                           onChanged: (value) async {
                             HapticFeedback.selectionClick();
                             setState(() => _notificationsEnabled = value);
-                            await SettingsService.setNotificationsEnabled(
-                                value);
+                            await NotificationService.instance
+                                .setEnabled(value);
                           },
                           isDark: isDark,
                         ),
-                        _buildActionTile(
-                          title: TranslationService.translate(
-                              'test_notifications'),
-                          subtitle: TranslationService.translate(
-                              'test_notifications_desc'),
-                          icon: Icons.notifications_active_rounded,
-                          onTap: _testNotifications,
-                          isDark: isDark,
-                        ),
+                        if (_notificationsEnabled)
+                          _buildActionTile(
+                            title: TranslationService.translate(
+                                'test_notifications'),
+                            subtitle: TranslationService.translate(
+                                'test_notifications_desc'),
+                            icon: Icons.notifications_active_rounded,
+                            onTap: _testNotifications,
+                            isDark: isDark,
+                          ),
                         // 📊 Statistiques Avancées (Premium)
                         _buildActionTile(
                           title: '📊 Statistiques Avancées',
@@ -1398,11 +1399,12 @@ class FadeSlideTransition extends StatelessWidget {
 
     return FadeTransition(
       opacity: animation,
-      child: Transform.translate(
-        offset: Tween<Offset>(
-          begin: offset,
-          end: Offset.zero,
-        ).animate(animation).value,
+      child: AnimatedBuilder(
+        animation: animation,
+        builder: (context, child) => Transform.translate(
+          offset: offset * (1 - animation.value),
+          child: child,
+        ),
         child: child,
       ),
     );

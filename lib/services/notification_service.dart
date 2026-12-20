@@ -1,20 +1,34 @@
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:quizz4u/firebase_options.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'settings_service.dart';
+
 class NotificationService {
   static NotificationService? _instance;
   static NotificationService get instance =>
       _instance ??= NotificationService._();
-  NotificationService._();
+  NotificationService._() : _messaging = null;
 
-  final FirebaseMessaging _firebaseMessaging = FirebaseMessaging.instance;
+  @visibleForTesting
+  NotificationService.withMessaging(FirebaseMessaging messaging)
+      : _messaging = messaging;
+
+  final FirebaseMessaging? _messaging;
+  // Lu à l'usage : FirebaseMessaging.instance échoue tant que Firebase n'est
+  // pas initialisé.
+  FirebaseMessaging get _firebaseMessaging =>
+      _messaging ?? FirebaseMessaging.instance;
   final FlutterLocalNotificationsPlugin _localNotifications =
       FlutterLocalNotificationsPlugin();
 
+  static const String _fcmTokenKey = 'fcm_token';
+
   String? _fcmToken;
+  Future<void> _pendingSync = Future.value();
   bool _isInitialized = false;
 
   /// Initialise le service de notifications
@@ -35,16 +49,18 @@ class NotificationService {
         // Continuer sans Firebase pour les notifications locales
       }
 
+      final enabled = await SettingsService.isNotificationsEnabled();
+
       // Demander les permissions
-      await _requestPermissions();
+      if (enabled) await _requestPermissions();
 
       // Configurer les notifications locales
-      await _setupLocalNotifications();
+      await _setupLocalNotifications(requestPermission: enabled);
 
       // Configurer les handlers FCM seulement si Firebase est disponible
       try {
         await _setupFCMHandlers();
-        await _getFCMToken();
+        await _queueSync();
       } catch (e) {
         print('[NotificationService] ⚠️ FCM non disponible: $e');
       }
@@ -54,6 +70,40 @@ class NotificationService {
     } catch (e) {
       print('[NotificationService] ❌ Erreur initialisation: $e');
       _isInitialized = true; // Marquer comme initialisé même en cas d'erreur
+    }
+  }
+
+  /// Active ou coupe les notifications selon le choix de l'utilisateur.
+  Future<void> setEnabled(bool enabled) async {
+    await SettingsService.setNotificationsEnabled(enabled);
+    if (enabled) await _requestPermissions();
+    await _queueSync();
+  }
+
+  /// Aligne l'inscription FCM sur le réglage, un changement à la fois : après
+  /// plusieurs appuis rapides, le dernier choix l'emporte.
+  Future<void> _queueSync() =>
+      _pendingSync = _pendingSync.then((_) => _syncPushRegistration());
+
+  /// App fermée, Android affiche lui-même les notifications push : seule la
+  /// suppression du jeton les empêche d'arriver. Hors ligne, elle échoue ; le
+  /// jeton reste alors enregistré et on réessaie au prochain démarrage.
+  Future<void> _syncPushRegistration() async {
+    try {
+      final enabled = await SettingsService.isNotificationsEnabled();
+      await _firebaseMessaging.setAutoInitEnabled(enabled);
+      if (enabled) {
+        await _getFCMToken();
+        return;
+      }
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getString(_fcmTokenKey) == null) return;
+      await _firebaseMessaging.deleteToken();
+      await prefs.remove(_fcmTokenKey);
+      _fcmToken = null;
+      print('[NotificationService] 🔕 Notifications push désactivées');
+    } catch (e) {
+      print('[NotificationService] ⚠️ Réglage push non appliqué: $e');
     }
   }
 
@@ -80,19 +130,21 @@ class NotificationService {
   }
 
   /// Configurer les notifications locales
-  Future<void> _setupLocalNotifications() async {
+  Future<void> _setupLocalNotifications({
+    required bool requestPermission,
+  }) async {
     try {
       const AndroidInitializationSettings initializationSettingsAndroid =
           AndroidInitializationSettings('@mipmap/ic_launcher');
 
-      const DarwinInitializationSettings initializationSettingsIOS =
+      final DarwinInitializationSettings initializationSettingsIOS =
           DarwinInitializationSettings(
-        requestAlertPermission: true,
-        requestBadgePermission: true,
-        requestSoundPermission: true,
+        requestAlertPermission: requestPermission,
+        requestBadgePermission: requestPermission,
+        requestSoundPermission: requestPermission,
       );
 
-      const InitializationSettings initializationSettings =
+      final InitializationSettings initializationSettings =
           InitializationSettings(
         android: initializationSettingsAndroid,
         iOS: initializationSettingsIOS,
@@ -121,6 +173,13 @@ class NotificationService {
       // Notification reçue quand l'app est fermée
       FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
 
+      // Écouter les changements de token
+      _firebaseMessaging.onTokenRefresh.listen((newToken) async {
+        if (!await SettingsService.isNotificationsEnabled()) return;
+        _fcmToken = newToken;
+        await _saveFCMToken(newToken);
+      });
+
       print('[NotificationService] ✅ Handlers FCM configurés');
     } catch (e) {
       print('[NotificationService] ⚠️ Erreur configuration FCM: $e');
@@ -130,33 +189,15 @@ class NotificationService {
 
   /// Obtenir le token FCM
   Future<void> _getFCMToken() async {
-    try {
-      _fcmToken = await _firebaseMessaging.getToken();
-      print('[NotificationService] 🔑 Token FCM: $_fcmToken');
-
-      // Sauvegarder le token
-      if (_fcmToken != null) {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('fcm_token', _fcmToken!);
-      }
-
-      // Écouter les changements de token
-      _firebaseMessaging.onTokenRefresh.listen((newToken) {
-        _fcmToken = newToken;
-        print('[NotificationService] 🔄 Nouveau token FCM: $newToken');
-        _saveFCMToken(newToken);
-      });
-    } catch (e) {
-      print('[NotificationService] ⚠️ Erreur token FCM: $e');
-      rethrow; // Relancer l'erreur pour la gestion dans initialize()
-    }
+    _fcmToken = await _firebaseMessaging.getToken();
+    if (_fcmToken != null) await _saveFCMToken(_fcmToken!);
   }
 
   /// Sauvegarder le token FCM
   Future<void> _saveFCMToken(String token) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('fcm_token', token);
+      await prefs.setString(_fcmTokenKey, token);
       print('[NotificationService] 💾 Token FCM sauvegardé');
     } catch (e) {
       print('[NotificationService] ❌ Erreur sauvegarde token: $e');
@@ -164,7 +205,8 @@ class NotificationService {
   }
 
   /// Gérer les notifications en premier plan
-  void _handleForegroundMessage(RemoteMessage message) {
+  Future<void> _handleForegroundMessage(RemoteMessage message) async {
+    if (!await SettingsService.isNotificationsEnabled()) return;
     print(
         '[NotificationService] 📨 Notification reçue (premier plan): ${message.notification?.title}');
 
