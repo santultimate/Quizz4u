@@ -38,6 +38,10 @@ class _AdBannerWidgetState extends State<AdBannerWidget> {
   }
 
   Future<void> _initAd() async {
+    // Laisser la transition d'écran se terminer avant de créer la WebView.
+    await Future.delayed(const Duration(milliseconds: 800));
+    if (!mounted) return;
+
     final allowed = await AdPolicy.canShow(AdFormat.banner);
 
     if (!mounted) return;

@@ -1,28 +1,35 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:quizz4u/services/ad_service.dart';
+import 'package:quizz4u/widgets/ad_banner_widget.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    //await tester.pumpWidget(const question_pour_toi());
+  test('les tentatives de pub sont espacées puis arrêtées', () {
+    expect(AdService.retryDelay(1), const Duration(minutes: 1));
+    expect(AdService.retryDelay(2), const Duration(minutes: 2));
+    expect(AdService.retryDelay(3), const Duration(minutes: 4));
+    expect(AdService.retryDelay(4), isNull);
+  });
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+  testWidgets('la bannière disparaît quand les pubs sont indisponibles',
+      (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(body: AdBannerWidget(placement: 'test')),
+    ));
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
+    await tester.pump(const Duration(seconds: 1));
     await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  testWidgets('quitter l\'écran avant le chargement ne plante pas',
+      (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(body: AdBannerWidget(placement: 'test')),
+    ));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.takeException(), isNull);
   });
 }

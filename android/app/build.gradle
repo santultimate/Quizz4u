@@ -56,10 +56,10 @@ android {
     defaultConfig {
         applicationId "com.quizz4u.app"
         minSdkVersion flutter.minSdkVersion
-        targetSdkVersion 35
+        targetSdkVersion 36
         compileSdkVersion 36
-        versionCode 13
-        versionName "2.0.8"
+        versionCode flutterVersionCode.toInteger()
+        versionName flutterVersionName
     }
 
     signingConfigs {
@@ -101,4 +101,6 @@ dependencies {
     implementation platform('com.google.firebase:firebase-bom:33.5.1')
     // Exemple d'API native (optionnel si vous utilisez uniquement Flutter plugins)
     implementation 'com.google.firebase:firebase-analytics'
+    def billing_version = "8.0.0"
+    implementation "com.android.billingclient:billing:$billing_version"
 }

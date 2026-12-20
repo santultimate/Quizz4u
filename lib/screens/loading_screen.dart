@@ -16,7 +16,6 @@ import '../home.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart'; // ✅ Pour le logo "Quizz4U"
 import 'package:firebase_core/firebase_core.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:quizz4u/firebase_options.dart';
 
 /// Écran de chargement qui initialise tous les services
@@ -175,8 +174,6 @@ class _LoadingScreenState extends State<LoadingScreen>
           _progress = 0.9;
         });
       }
-      _initializeSecondaryServices();
-
       // Attendre un peu pour l'animation
       await Future.delayed(const Duration(milliseconds: 500));
 
@@ -197,6 +194,8 @@ class _LoadingScreenState extends State<LoadingScreen>
           ),
         );
       }
+      // Après la navigation : ne pas alourdir l'affichage de l'accueil.
+      _initializeSecondaryServices();
     } catch (e, stack) {
       print('[Loading] ❌ Erreur fatale: $e');
       print(stack);
@@ -221,13 +220,6 @@ class _LoadingScreenState extends State<LoadingScreen>
       } catch (e) {
         print('[Loading] ⚠️ Firebase différé skip: $e');
       }
-      try {
-        await MobileAds.instance.initialize().timeout(const Duration(seconds: 3));
-        print('[Loading] ✅ MobileAds OK (différé)');
-      } catch (e) {
-        print('[Loading] ⚠️ MobileAds différé skip: $e');
-      }
-
       await QuestionTranslationService.initialize();
       await AdService.initialize();
       await EnhancedPurchaseService.initialize();

@@ -138,20 +138,11 @@ class SmartAdStrategy {
     await AdService.showInterstitialAd();
   }
 
-  // Afficher une publicité régulière
+  // Afficher une publicité régulière : interstitielle uniquement.
+  // AdMob exige que les pubs récompensées soient choisies par l'utilisateur
+  // (bouton), jamais lancées automatiquement.
   static Future<void> _showRegularAd() async {
-    // Choisir aléatoirement entre interstitielle et récompensée
-    if (_random.nextDouble() < 0.7) {
-      print('[SmartAdStrategy] 📺 Publicité interstitielle régulière');
-      await AdService.showInterstitialAd();
-    } else {
-      print('[SmartAdStrategy] 🎁 Publicité récompensée');
-      await AdService.showRewardedAdForXPBonus(
-        onRewarded: (bonusXP) {
-          print('[SmartAdStrategy] 🎁 Bonus XP obtenu: +$bonusXP');
-        },
-      );
-    }
+    await AdService.showInterstitialAd();
   }
 
   // Incrémenter le compteur de questions

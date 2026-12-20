@@ -185,8 +185,7 @@ class _QuizPageState extends State<QuizPage>
     _loadTimerDuration(); // ⏱️ Charger la durée du timer depuis les paramètres
     _initializeQuestions();
     _initializeAudio();
-    AdService
-        .loadInterstitialAd(); // Charger la pub interstitielle au démarrage
+    AdService.preloadFullScreenAds();
   }
 
   Future<void> _initializeQuestions() async {
@@ -1416,7 +1415,7 @@ class _QuizPageState extends State<QuizPage>
   // Méthode pour démarrer la vérification périodique des paramètres audio
   void _startAudioSettingsCheck() {
     _audioSettingsTimer = Timer.periodic(const Duration(seconds: 5), (timer) {
-      if (!isPaused && !isGameOver) {
+      if (!isPaused && !isGameOver && !_appInBackground) {
         _checkAndApplyAudioSettings();
       }
     });
