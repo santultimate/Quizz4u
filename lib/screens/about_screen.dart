@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../config/app_version.dart';
 // import '../services/banking_service.dart';
 // import 'banking_info_screen.dart';
 
@@ -52,7 +53,7 @@ class AboutScreen extends StatelessWidget {
                     ),
                   ),
                   const Text(
-                    'Version 2.0.7',
+                    'Version $appVersion',
                     style: TextStyle(
                       fontSize: 16,
                       color: Colors.grey,
@@ -68,7 +69,7 @@ class AboutScreen extends StatelessWidget {
             _buildInfoSection(
               'Informations',
               [
-                _buildInfoTile('Version', '2.0.7', Icons.info),
+                _buildInfoTile('Version', appVersion, Icons.info),
                 _buildInfoTile('Développeur', 'YACOUBA SANTARA', Icons.person),
                 _buildInfoTile('Contact', 'support@quizz4u.com', Icons.email),
                 _buildInfoTile('Site web', 'quizz4u.site', Icons.web),

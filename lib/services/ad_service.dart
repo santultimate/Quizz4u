@@ -5,6 +5,7 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'unified_audio_service_optimized.dart'; // ⚡ OPTIMISÉ
 import '../config/admob_config.dart';
 import 'ad_policy.dart';
+import 'consent_service.dart';
 import 'smart_ad_strategy.dart';
 
 class AdService {
@@ -36,6 +37,21 @@ class AdService {
       return false;
     }
     try {
+      // Inutile de demander un consentement à qui ne verra pas de pub.
+      if (!await AdPolicy.canShow(AdFormat.rewarded)) {
+        _initFuture = null;
+        return false;
+      }
+      // Le consentement doit précéder toute demande de pub. Le chrono du quiz
+      // reste en pause tant que le formulaire est affiché.
+      final allowed = await ConsentService.gather(
+        onFormVisible: (visible) => isFullScreenAdShowing.value = visible,
+      );
+      if (!allowed) {
+        print('[AdService] 🚫 Consentement requis non obtenu');
+        _initFuture = null;
+        return false;
+      }
       await MobileAds.instance.initialize().timeout(
             const Duration(seconds: 10),
             // Le SDK accepte les requêtes même si un adaptateur est lent.

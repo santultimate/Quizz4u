@@ -21,6 +21,7 @@ dependencies:
   firebase_core: ^3.6.0
   firebase_messaging: ^15.1.3
   flutter_local_notifications: ^18.0.0
+  in_app_review: ^2.0.12
   # UI optionnelle (modern_components.dart non branché) — retirée pour taille
   # google_fonts / cached_network_image / confetti / flutter_svg / http : inutilisés
   # shimmer / animated_text_kit / flutter_staggered_animations : uniquement modern_components

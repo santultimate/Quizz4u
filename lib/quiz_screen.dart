@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
+import 'services/review_prompt_service.dart';
 import 'services/question_service_optimized.dart'; // ⚡ OPTIMISÉ // Importer le service de questions
 // import 'utils/safe_navigator.dart'; // ⚡ Pour fix "No focused window" ANR - Non utilisé
 import 'models/question_model.dart'; // Importer le modèle Question
@@ -1198,6 +1199,8 @@ class _QuizPageState extends State<QuizPage>
                         // Retourner à la page d'accueil principale
                         Navigator.of(context)
                             .pushNamedAndRemoveUntil('/home', (route) => false);
+                        ReviewPromptService.onQuizClosed(
+                            accuracy: correctAnswers / totalQuestions);
                       },
                       icon: const Icon(Icons.save, size: 18),
                       label:
@@ -1248,6 +1251,8 @@ class _QuizPageState extends State<QuizPage>
                         // Retourner au menu sans sauvegarder
                         Navigator.of(context)
                             .pushNamedAndRemoveUntil('/home', (route) => false);
+                        ReviewPromptService.onQuizClosed(
+                            accuracy: correctAnswers / totalQuestions);
                       },
                       icon: const Icon(Icons.home, size: 18),
                       label: Text(TranslationService.translate('dont_save')),
