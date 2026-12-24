@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'dart:async';
+import 'dart:math';
 import 'package:lottie/lottie.dart';
-import 'package:flutter_tts/flutter_tts.dart';
 import '../models/daily_challenge.dart';
 import '../services/daily_challenge_service.dart';
 import '../services/unified_audio_service_optimized.dart'; // ⚡ OPTIMISÉ
 import '../services/settings_service.dart';
+import '../services/question_translation_service.dart';
 import '../services/translation_service.dart';
 import '../quiz_screen.dart';
 
@@ -38,13 +39,10 @@ class _DailyChallengeScreenState extends State<DailyChallengeScreen>
   // Variables pour les sons et audio (copiées du jeu principal)
   bool _soundEnabled = true;
   bool _backgroundMusicEnabled = true;
-  bool _ttsEnabled = false;
-  late FlutterTts flutterTts;
 
   @override
   void initState() {
     super.initState();
-    flutterTts = FlutterTts();
     _initializeAnimations();
     _initializeAudio();
     _loadChallenge();
@@ -114,11 +112,17 @@ class _DailyChallengeScreenState extends State<DailyChallengeScreen>
 
       // ✅ Check mounted avant setState
       if (mounted) {
+        _timer?.cancel();
         setState(() {
           _challenge = challenge;
           _isLoading = false;
+          // Pas encore lancé : on annonce la durée complète.
+          _timeRemaining = isAvailable
+              ? (remainingTime ?? challenge.timeLimit).inSeconds
+              : 0;
         });
       }
+      if (!mounted) return;
 
       // Animer la progression
       _progressController.forward();
@@ -140,7 +144,7 @@ class _DailyChallengeScreenState extends State<DailyChallengeScreen>
       if (isAvailable &&
           remainingTime != null &&
           remainingTime > Duration.zero) {
-        _startTimer();
+        _startTimer(remainingTime);
       } else if (!isAvailable) {
         print('[DailyChallengeScreen] ⚠️ Défi non disponible aujourd\'hui');
       }
@@ -201,42 +205,18 @@ class _DailyChallengeScreenState extends State<DailyChallengeScreen>
     });
   }
 
-  // Méthodes pour le timer amélioré
-  void _startTimer() async {
-    if (_challenge == null) return;
-
-    // Obtenir le temps restant depuis le service
-    final remainingTime = await DailyChallengeService.getRemainingTime();
-    if (remainingTime == null || remainingTime <= Duration.zero) {
-      print('[DailyChallengeScreen] ⏰ Aucun temps restant pour le défi');
-      return;
-    }
-
-    _timeRemaining = remainingTime.inSeconds;
-    _timerController.duration = Duration(seconds: _timeRemaining);
-    _timerController.reset();
-    _timerController.forward();
-
+  /// Décompte du défi, une fois lancé.
+  void _startTimer(Duration remaining) {
+    _timer?.cancel();
+    _timeRemaining = remaining.inSeconds;
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (_timeRemaining > 0 && mounted) {
-        setState(() {
-          _timeRemaining--;
-          _timerController.value =
-              1.0 - (_timeRemaining / _challenge!.timeLimit.inSeconds);
-        });
-      } else {
-        _timer?.cancel();
-        if (mounted) {
-          _onTimeUp();
-        }
+      if (!mounted) return timer.cancel();
+      setState(() => _timeRemaining = max(0, _timeRemaining - 1));
+      if (_timeRemaining == 0) {
+        timer.cancel();
+        _loadChallenge(); // affiche le défi comme expiré
       }
     });
-  }
-
-  void _onTimeUp() {
-    // Logique quand le temps est écoulé
-    print('[DailyChallenge] ⏰ Temps écoulé pour le défi quotidien');
-    // Ici on peut ajouter une logique pour gérer la fin du défi
   }
 
   @override
@@ -247,7 +227,6 @@ class _DailyChallengeScreenState extends State<DailyChallengeScreen>
     _timerController.dispose();
     _challengeController.dispose();
     _stopBackgroundMusic();
-    flutterTts.stop();
     super.dispose();
   }
 
@@ -276,16 +255,9 @@ class _DailyChallengeScreenState extends State<DailyChallengeScreen>
   Future<void> _loadAudioSettings() async {
     _backgroundMusicEnabled = await SettingsService.isBackgroundMusicEnabled();
     _soundEnabled = await SettingsService.isSoundEnabled();
-    _ttsEnabled = await SettingsService.isTtsEnabled();
 
     print(
-        '[DailyChallengeScreen] _loadAudioSettings - Musique: $_backgroundMusicEnabled, Sons: $_soundEnabled, TTS: $_ttsEnabled');
-
-    // Initialiser TTS en français
-    await flutterTts.setLanguage('fr-FR');
-    await flutterTts.setSpeechRate(0.5);
-    await flutterTts.setVolume(1.0);
-    await flutterTts.setPitch(1.0);
+        '[DailyChallengeScreen] _loadAudioSettings - Musique: $_backgroundMusicEnabled, Sons: $_soundEnabled');
   }
 
   Future<void> _startBackgroundMusic() async {
@@ -305,8 +277,7 @@ class _DailyChallengeScreenState extends State<DailyChallengeScreen>
   Future<void> _stopBackgroundMusic() async {
     print(
         '[DailyChallengeScreen] _stopBackgroundMusic - arrêt musique de fond');
-    await UnifiedAudioServiceOptimized.instance
-        .setBackgroundMusicEnabled(false);
+    await UnifiedAudioServiceOptimized.instance.stopBackgroundMusic();
   }
 
   @override
@@ -496,13 +467,16 @@ class _DailyChallengeScreenState extends State<DailyChallengeScreen>
             children: [
               _buildInfoChip(
                 Icons.category,
-                '${challenge.categories.length} catégorie${challenge.categories.length > 1 ? 's' : ''}',
+                challenge.categories.length == 1
+                    ? QuestionTranslationService.translateCategory(
+                        challenge.categories.first)
+                    : '${challenge.categories.length} ${TranslationService.translate('categories').toLowerCase()}',
                 isDark,
               ),
               const SizedBox(width: 8),
               _buildInfoChip(
                 Icons.emoji_events,
-                challenge.difficulty,
+                TranslationService.translate(challenge.difficulty),
                 isDark,
               ),
             ],
@@ -548,7 +522,8 @@ class _DailyChallengeScreenState extends State<DailyChallengeScreen>
             const Spacer(),
             // Affichage du temps restant
             Text(
-              '${_timeRemaining}s',
+              '${_timeRemaining ~/ 60}:'
+              '${(_timeRemaining % 60).toString().padLeft(2, '0')}',
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
@@ -579,7 +554,8 @@ class _DailyChallengeScreenState extends State<DailyChallengeScreen>
             builder: (context, child) {
               return FractionallySizedBox(
                 alignment: Alignment.centerLeft,
-                widthFactor: _timerAnimation.value.clamp(0.0, 1.0),
+                widthFactor: (_timeRemaining / challenge.timeLimit.inSeconds)
+                    .clamp(0.0, 1.0),
                 child: Container(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
@@ -791,7 +767,7 @@ class _DailyChallengeScreenState extends State<DailyChallengeScreen>
                 child: _buildStatItem(
                   Icons.speed,
                   TranslationService.translate('difficulty_label'),
-                  challenge.difficulty,
+                  TranslationService.translate(challenge.difficulty),
                   Colors.purple,
                   isDark,
                 ),

@@ -6,6 +6,10 @@ class UserProgress {
   int totalScore;
   List<String> badges;
   Map<String, int> categoryStats;
+
+  /// Séries en cours (`streak`, `streak:<catégorie>`) et bonnes réponses par
+  /// niveau (`correct:<niveau>`), pour les badges.
+  Map<String, int> counters;
   DateTime lastPlayed;
 
   UserProgress({
@@ -16,9 +20,11 @@ class UserProgress {
     this.totalScore = 0,
     List<String>? badges,
     Map<String, int>? categoryStats,
+    Map<String, int>? counters,
     DateTime? lastPlayed,
   })  : badges = badges ?? [],
         categoryStats = categoryStats ?? {},
+        counters = counters ?? {},
         lastPlayed = lastPlayed ?? DateTime.now();
 
   // Calculer le niveau basé sur l'XP
@@ -58,6 +64,16 @@ class UserProgress {
     }
     totalScore += score;
     lastPlayed = DateTime.now();
+  }
+
+  void updateCounters(bool isCorrect, String category, String difficulty) {
+    for (final key in ['streak', 'streak:$category']) {
+      counters[key] = isCorrect ? (counters[key] ?? 0) + 1 : 0;
+    }
+    if (isCorrect) {
+      final key = 'correct:$difficulty';
+      counters[key] = (counters[key] ?? 0) + 1;
+    }
   }
 
   // Ajouter des statistiques par catégorie
@@ -127,7 +143,9 @@ class UserProgress {
     }
 
     // Badge pour 90% de réussite
-    if (accuracyRate >= 90 && !badges.contains('expert')) {
+    if (totalQuestionsAnswered >= 10 &&
+        accuracyRate >= 90 &&
+        !badges.contains('expert')) {
       badges.add('expert');
     }
 
@@ -152,6 +170,7 @@ class UserProgress {
       'totalScore': totalScore,
       'badges': badges,
       'categoryStats': categoryStats,
+      'counters': counters,
       'lastPlayed': lastPlayed.toIso8601String(),
     };
   }
@@ -181,6 +200,7 @@ class UserProgress {
       totalScore: map['totalScore'] ?? 0,
       badges: List<String>.from(map['badges'] ?? []),
       categoryStats: categoryStats,
+      counters: Map<String, int>.from(map['counters'] ?? {}),
       lastPlayed: map['lastPlayed'] != null
           ? DateTime.parse(map['lastPlayed'])
           : DateTime.now(),

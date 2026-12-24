@@ -1,7 +1,7 @@
 name: quizz4u
 description: Quiz éducatif avec 5 catégories - Histoire du Mali, Culture générale, Sciences, Mathématiques et Afrique. Plus de 200 questions avec TTS, timer animé et classement local.
 
-version: 2.0.12+19
+version: 2.0.13+20
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -13,7 +13,9 @@ dependencies:
   lottie: ^2.7.0
   shared_preferences: ^2.2.2
   share_plus: ^7.2.1
-  flutter_tts: ^4.2.3
+  # Copie corrigée (ANR) : voir packages/flutter_tts/MODIFICATIONS.md
+  flutter_tts:
+    path: packages/flutter_tts
   url_launcher: ^6.2.4
   google_mobile_ads: ^6.0.0
   in_app_purchase: ^3.3.0

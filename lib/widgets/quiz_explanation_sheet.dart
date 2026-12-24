@@ -10,6 +10,7 @@ class QuizExplanationSheet {
   static Future<void> show({
     required BuildContext context,
     required bool isCorrect,
+    bool timedOut = false,
     required String correctAnswer,
     String? explanation,
   }) async {
@@ -47,7 +48,8 @@ class QuizExplanationSheet {
                       child: Text(
                         isCorrect
                             ? TranslationService.translate('correct_answer')
-                            : TranslationService.translate('wrong_answer'),
+                            : TranslationService.translate(
+                                timedOut ? 'time_up' : 'wrong_answer'),
                         style: AppTextStyles.h3.copyWith(
                           color: isCorrect ? AppColors.success : AppColors.error,
                         ),

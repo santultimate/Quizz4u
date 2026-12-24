@@ -21,9 +21,7 @@ class DailyChallengeService {
   static const int daysInCycle = 7; // Cycle de 7 jours
 
   static DailyChallenge? _currentChallenge;
-  static List<QuestionModel>? _currentChallengeQuestions;
   static int _streak = 0;
-  static DateTime? _lastPlayed;
   static bool _isCompletedToday = false;
   static DateTime? _challengeStartTime;
   static int _currentWeekNumber = 0; // Numéro de la semaine dans le cycle
@@ -37,7 +35,8 @@ class DailyChallengeService {
 
   // Obtenir le défi quotidien actuel
   static Future<DailyChallenge> getCurrentChallenge() async {
-    if (_currentChallenge == null) {
+    if (_currentChallenge == null ||
+        !_isSameDay(_currentChallenge!.lastPlayedDate, DateTime.now())) {
       await _loadChallenge();
       if (_currentChallenge == null) {
         await _generateNewChallenge();
@@ -50,21 +49,7 @@ class DailyChallengeService {
   static Future<bool> isChallengeAvailableToday() async {
     await _loadChallengeStatus();
 
-    // Si le défi est déjà complété aujourd'hui, il n'est plus disponible
-    if (_isCompletedToday) {
-      return false;
-    }
-
-    // Vérifier si c'est un nouveau jour
-    final today = DateTime.now();
-    final lastPlayed = _lastPlayed;
-
-    if (lastPlayed == null) {
-      return true; // Premier jour
-    }
-
-    // Vérifier si c'est le même jour
-    return _isSameDay(today, lastPlayed);
+    return !_isCompletedToday;
   }
 
   // Obtenir le temps restant pour le défi
@@ -142,13 +127,9 @@ class DailyChallengeService {
       targetScore: questionsPerDay, // 🆕 Toujours 5 questions par jour
     );
 
-    // Générer les questions pour ce défi
-    await _generateQuestionsForCurrentChallenge();
-
     await _saveChallenge();
     await _saveWeekNumber();
-    print(
-        '[DailyChallengeService] ✅ Défi généré: Jour $dayOfCycle - ${_currentChallengeQuestions?.length} questions');
+    print('[DailyChallengeService] ✅ Défi généré: Jour $dayOfCycle');
   }
 
   // Charger le défi depuis SharedPreferences
@@ -187,80 +168,6 @@ class DailyChallengeService {
         _lastPlayedKey, _currentChallenge!.lastPlayedDate.toIso8601String());
   }
 
-  // 🆕 Générer les questions pour le défi actuel avec seed stable
-  static Future<void> _generateQuestionsForCurrentChallenge() async {
-    if (_currentChallenge == null) return;
-
-    try {
-      final dayOfCycle = _getDayOfCycle();
-      final weekNumber = _getWeekNumber(DateTime.now());
-
-      // 🆕 Créer une seed stable basée sur le jour et la semaine
-      // Même seed = mêmes questions pour ce jour du cycle
-      final seed = dayOfCycle + (weekNumber * 1000);
-
-      print(
-          '[DailyChallengeService] 🎯 Génération questions - Jour $dayOfCycle - Seed: $seed');
-
-      // S'assurer que les questions sont chargées
-      if (!QuestionServiceOptimized.isLoaded) {
-        await QuestionServiceOptimized.loadEssentialQuestions();
-      }
-
-      List<QuestionModel> allQuestions = [];
-
-      // Pour chaque catégorie du défi, récupérer les questions
-      for (String category in _currentChallenge!.categories) {
-        print(
-            '[DailyChallengeService] 📚 Chargement questions pour: $category');
-
-        List<QuestionModel> categoryQuestions =
-            QuestionServiceOptimized.getIntelligentQuestionsForCategory(
-          category,
-          count: 20,
-        );
-
-        if (categoryQuestions.isEmpty) {
-          print(
-              '[DailyChallengeService] ⚠️ Aucune question trouvée pour $category');
-          categoryQuestions =
-              QuestionServiceOptimized.getRandomQuestionsForCategory(
-            category,
-            20,
-          );
-        }
-
-        allQuestions.addAll(categoryQuestions);
-        print(
-            '[DailyChallengeService] ✅ ${categoryQuestions.length} questions disponibles pour $category');
-      }
-
-      if (allQuestions.isEmpty) {
-        print('[DailyChallengeService] ❌ Aucune question disponible !');
-        _currentChallengeQuestions = [];
-        return;
-      }
-
-      // 🆕 Mélanger avec une seed stable pour avoir les mêmes questions à chaque fois pour ce jour
-      final random = Random(seed);
-      for (int i = allQuestions.length - 1; i > 0; i--) {
-        final j = random.nextInt(i + 1);
-        final temp = allQuestions[i];
-        allQuestions[i] = allQuestions[j];
-        allQuestions[j] = temp;
-      }
-
-      // 🆕 Prendre exactement 5 questions
-      _currentChallengeQuestions = allQuestions.take(questionsPerDay).toList();
-
-      print(
-          '[DailyChallengeService] 🎯 ${_currentChallengeQuestions!.length} questions générées pour Jour $dayOfCycle/7');
-    } catch (e) {
-      print('[DailyChallengeService] ❌ Erreur génération questions: $e');
-      _currentChallengeQuestions = [];
-    }
-  }
-
   // Mettre à jour la progression du défi
   static Future<void> updateProgress(int points) async {
     if (_currentChallenge != null && !_currentChallenge!.isCompleted) {
@@ -278,7 +185,7 @@ class DailyChallengeService {
 
         // 🎁 BONUS DE COMPLÉTION : Récompense pour avoir TERMINÉ le défi
         // (L'XP des questions individuelles est déjà donné via ProgressService.addAnswer)
-        const int completionBonus = 50;
+        final completionBonus = _currentChallenge!.rewards['XP'] ?? 50;
         await ProgressService.addExperience(completionBonus,
             reason: TranslationService.translate('challenge_completion_bonus'));
         print(
@@ -305,6 +212,21 @@ class DailyChallengeService {
     }
   }
 
+  /// On compte en jours du calendrier, pas en tranches de 24 h : jouer lundi
+  /// à 20 h puis mardi à 18 h prolonge bien la série.
+  static int nextStreak({
+    required int current,
+    required DateTime? last,
+    required DateTime now,
+  }) {
+    if (last == null) return 1;
+    final days = DateTime.utc(now.year, now.month, now.day)
+        .difference(DateTime.utc(last.year, last.month, last.day))
+        .inDays;
+    if (days == 0) return max(current, 1);
+    return days == 1 ? current + 1 : 1;
+  }
+
   // Incrémenter la série
   static Future<void> _incrementStreak() async {
     final prefs = await SharedPreferences.getInstance();
@@ -313,14 +235,11 @@ class DailyChallengeService {
         ? DateTime.parse(lastStreakDateString)
         : null;
 
-    if (lastStreakDate == null ||
-        DateTime.now().difference(lastStreakDate).inDays == 1) {
-      _streak++;
-      print('[DailyChallengeService] 🔥 Série incrémentée à $_streak');
-    } else if (DateTime.now().difference(lastStreakDate).inDays > 1) {
-      _streak = 1; // Réinitialiser si le jour n'est pas consécutif
-      print('[DailyChallengeService] 💔 Série réinitialisée à 1');
-    }
+    _streak = nextStreak(
+      current: _streak,
+      last: lastStreakDate,
+      now: DateTime.now(),
+    );
     await prefs.setInt(_streakKey, _streak);
     await prefs.setString('last_streak_date', DateTime.now().toIso8601String());
   }
@@ -352,10 +271,7 @@ class DailyChallengeService {
 
   // Vérifier si le défi d'aujourd'hui est terminé
   static Future<bool> isTodayCompleted() async {
-    if (_currentChallenge == null) {
-      await getCurrentChallenge();
-    }
-    return _currentChallenge?.isCompleted ?? false;
+    return (await getCurrentChallenge()).isCompleted;
   }
 
   // Obtenir les statistiques des défis
@@ -372,20 +288,26 @@ class DailyChallengeService {
     };
   }
 
-  // Obtenir les questions pour le défi actuel
-  static Future<List<QuestionModel>> getCurrentChallengeQuestions() async {
-    try {
-      // Si pas de questions chargées, les générer
-      if (_currentChallengeQuestions == null ||
-          _currentChallengeQuestions!.isEmpty) {
-        await _generateQuestionsForCurrentChallenge();
-      }
-
-      return _currentChallengeQuestions ?? [];
-    } catch (e) {
-      print('[DailyChallengeService] ❌ Erreur récupération questions défi: $e');
-      return [];
+  /// Questions du défi, prises à tour de rôle dans toutes ses catégories.
+  /// Clé : question ; valeur : catégorie d'origine.
+  static Future<Map<QuestionModel, String>>
+      getCurrentChallengeQuestions() async {
+    final challenge = await getCurrentChallenge();
+    final pools = <String, List<QuestionModel>>{};
+    for (final category in challenge.categories) {
+      await QuestionServiceOptimized.ensureCategoryReady(category);
+      pools[category] = QuestionServiceOptimized.getRandomQuestionsForCategory(
+          category, questionsPerDay);
     }
+    final questions = <QuestionModel, String>{};
+    for (int i = 0; i < questionsPerDay; i++) {
+      for (final MapEntry(key: category, value: pool) in pools.entries) {
+        if (i < pool.length && questions.length < questionsPerDay) {
+          questions[pool[i]] = category;
+        }
+      }
+    }
+    return questions;
   }
 
   // Vérifier si le défi a des questions disponibles
@@ -405,7 +327,6 @@ class DailyChallengeService {
     await prefs.remove(_challengeKey);
     await prefs.remove(_questionsKey);
     _currentChallenge = null;
-    _currentChallengeQuestions = null;
     await _generateNewChallenge();
   }
 
@@ -416,16 +337,13 @@ class DailyChallengeService {
       _isCompletedToday = prefs.getBool(_challengeCompletedKey) ?? false;
 
       final startTimeStr = prefs.getString(_challengeStartTimeKey);
-      if (startTimeStr != null) {
-        _challengeStartTime = DateTime.parse(startTimeStr);
-      }
+      _challengeStartTime =
+          startTimeStr != null ? DateTime.parse(startTimeStr) : null;
 
-      // Vérifier si c'est un nouveau jour et réinitialiser le statut
-      final today = DateTime.now();
-      final lastPlayed = _lastPlayed;
-
-      if (lastPlayed != null && !_isSameDay(today, lastPlayed)) {
-        // Nouveau jour - réinitialiser le statut
+      // « Terminé » ne vaut que pour le jour où le défi a été lancé.
+      final started = _challengeStartTime;
+      if ((started != null || _isCompletedToday) &&
+          !(started != null && _isSameDay(DateTime.now(), started))) {
         _isCompletedToday = false;
         _challengeStartTime = null;
         await _saveChallengeStatus();

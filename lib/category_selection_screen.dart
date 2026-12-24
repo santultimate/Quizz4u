@@ -191,9 +191,12 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
             Navigator.of(context).pop();
           },
         ),
-        title: Text(
-          TranslationService.translate('choose_your_challenge'),
-          style: AppTextStyles.h2.copyWith(color: Colors.white),
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            TranslationService.translate('choose_your_challenge'),
+            style: AppTextStyles.h2.copyWith(color: Colors.white),
+          ),
         ),
         centerTitle: true,
       ),

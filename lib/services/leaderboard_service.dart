@@ -2,6 +2,9 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'question_translation_service.dart';
+import 'translation_service.dart';
+
 // Structure d'un record
 class Record {
   final String playerName;
@@ -46,6 +49,8 @@ class Record {
 class LeaderboardService {
   static const String _leaderboardKey = 'leaderboard_records';
   static const int _maxRecords = 10;
+  static const String _storeUrl =
+      'https://play.google.com/store/apps/details?id=com.quizz4u.app';
 
   // Sauvegarder un nouveau record
   static Future<bool> saveRecord({
@@ -140,29 +145,13 @@ class LeaderboardService {
     required double accuracy,
   }) async {
     try {
-      final correctAnswers = (accuracy * totalQuestions).round();
-      final date = DateTime.now().toString().split(' ')[0];
-
-      final shareText = '''
-🏆 Nouveau Record Quizz4U ! 🏆
-
-👤 Joueur: $playerName
-🎯 Catégorie: $category
-📊 Score: $score points
-✅ Questions: $correctAnswers/$totalQuestions correctes
-📈 Précision: ${(accuracy * 100).toStringAsFixed(1)}%
-📅 Date: $date
-
-🎮 Télécharge Quizz4U et défie-moi !
-📱 https://play.google.com/store/apps/details?id=com.quizz4u.app&pcampaignid=web_share
-
-#Quizz4U #Quiz #Record
-''';
-
-      await Share.share(
-        shareText,
-        subject: 'Mon nouveau record sur Quizz4U !',
-      );
+      final text = TranslationService.translateWithParams('share_score_text', {
+        'score': '$score',
+        'correct': '${(accuracy * totalQuestions).round()}',
+        'total': '$totalQuestions',
+        'category': QuestionTranslationService.translateCategory(category),
+      });
+      await Share.share('$text\n$_storeUrl', subject: 'Quizz4U');
 
       print('[LeaderboardService] ✅ Score partagé avec succès');
     } catch (e) {
@@ -184,13 +173,12 @@ class LeaderboardService {
 
       for (int i = 0; i < top3.length; i++) {
         final record = top3[i];
-        final percentage =
-            (record.score / record.totalQuestions * 100).toStringAsFixed(1);
+        final percentage = (record.accuracy * 100).round();
         final date = record.date.toString().split(' ')[0];
 
         shareText += '''
-🥇 ${i + 1}. ${record.playerName}
-   📊 ${record.score}/${record.totalQuestions} ($percentage%)
+${['🥇', '🥈', '🥉'][i]} ${record.playerName}
+   📊 ${record.score} points ($percentage%)
    🎯 ${record.category}
    📅 $date
    
