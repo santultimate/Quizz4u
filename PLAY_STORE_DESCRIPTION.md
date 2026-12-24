@@ -26,8 +26,7 @@ Quizz4U est une application de quiz éducatif conçue pour tester et enrichir vo
 
 🌍 MULTILINGUE
 • Support de 6 langues : Français, Anglais, Arabe, Chinois, Espagnol, Hindi
-• Interface entièrement traduite
-• Questions traduites dans chaque langue
+• Menus et questions disponibles dans chaque langue
 • Changement de langue en temps réel
 
 🎮 FONCTIONNALITÉS DE JEU
@@ -54,10 +53,9 @@ Quizz4U est une application de quiz éducatif conçue pour tester et enrichir vo
 • Interface moderne et intuitive
 
 💎 FONCTIONNALITÉS PREMIUM (Optionnel)
-• Suppression des contenus promotionnels
+• Suppression des publicités
 • Bonus XP sur les bonnes réponses
 • Statistiques de progression détaillées
-• Badges exclusifs
 
 📊 STATISTIQUES
 • Suivi des performances par catégorie
@@ -102,8 +100,7 @@ Quizz4U is an educational quiz app designed to test and enrich your knowledge ac
 
 🌍 MULTILINGUAL
 • Support for 6 languages: French, English, Arabic, Chinese, Spanish, Hindi
-• Fully translated interface
-• Questions translated in each language
+• Menus and questions available in each language
 • Real-time language switching
 
 🎮 GAME FEATURES
@@ -130,10 +127,9 @@ Quizz4U is an educational quiz app designed to test and enrich your knowledge ac
 • Modern and intuitive interface
 
 💎 PREMIUM FEATURES (Optional)
-• Remove promotional content
+• Remove ads
 • XP bonus on correct answers
 • Detailed progress statistics
-• Exclusive badges
 
 📊 STATISTICS
 • Track performance by category

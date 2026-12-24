@@ -126,3 +126,6 @@
 -dontwarn com.google.android.play.core.tasks.OnFailureListener
 -dontwarn com.google.android.play.core.tasks.OnSuccessListener
 -dontwarn com.google.android.play.core.tasks.Task 
+
+# In-app review : simple annotation absente de play-services, inutile à l'exécution
+-dontwarn com.google.android.gms.common.annotation.NoNullnessRewrite

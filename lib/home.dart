@@ -143,14 +143,14 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
                     // Titre central
                     Expanded(
-                      child: Text(
-                        TranslationService.translate('welcome_quiz'),
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.h4.copyWith(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w600,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          TranslationService.translate('welcome_quiz'),
+                          style: AppTextStyles.h4.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ),

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../config/app_version.dart';
+import '../services/consent_service.dart';
 import '../services/settings_service.dart';
 import '../services/unified_audio_service_optimized.dart'; // ⚡ OPTIMISÉ
 import '../services/localization_service.dart';
@@ -31,6 +33,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   double _backgroundVolume = 0.3;
   double _effectVolume = 0.7;
   bool _vibrationEnabled = true;
+  bool _adPrivacyRequired = false;
   bool _notificationsEnabled = true;
   String _difficultyLevel = 'moyen';
   String _selectedLanguage = 'fr';
@@ -76,9 +79,13 @@ class _SettingsScreenState extends State<SettingsScreen>
     final validatedThemeMode =
         validThemeModes.contains(themeMode) ? themeMode : 'système';
 
+    final adPrivacyRequired = await ConsentService.isPrivacyChoiceRequired();
+
     await Future.delayed(const Duration(milliseconds: 200));
+    if (!mounted) return;
 
     setState(() {
+      _adPrivacyRequired = adPrivacyRequired;
       _themeMode = validatedThemeMode;
       _soundEnabled = soundEnabled;
       _ttsEnabled = ttsEnabled;
@@ -359,20 +366,21 @@ class _SettingsScreenState extends State<SettingsScreen>
                           onChanged: (value) async {
                             HapticFeedback.selectionClick();
                             setState(() => _notificationsEnabled = value);
-                            await SettingsService.setNotificationsEnabled(
-                                value);
+                            await NotificationService.instance
+                                .setEnabled(value);
                           },
                           isDark: isDark,
                         ),
-                        _buildActionTile(
-                          title: TranslationService.translate(
-                              'test_notifications'),
-                          subtitle: TranslationService.translate(
-                              'test_notifications_desc'),
-                          icon: Icons.notifications_active_rounded,
-                          onTap: _testNotifications,
-                          isDark: isDark,
-                        ),
+                        if (_notificationsEnabled)
+                          _buildActionTile(
+                            title: TranslationService.translate(
+                                'test_notifications'),
+                            subtitle: TranslationService.translate(
+                                'test_notifications_desc'),
+                            icon: Icons.notifications_active_rounded,
+                            onTap: _testNotifications,
+                            isDark: isDark,
+                          ),
                         // 📊 Statistiques Avancées (Premium)
                         _buildActionTile(
                           title: '📊 Statistiques Avancées',
@@ -414,9 +422,18 @@ class _SettingsScreenState extends State<SettingsScreen>
                           onTap: _showDonateDialog,
                           isDark: isDark,
                         ),
+                        if (_adPrivacyRequired)
+                          _buildActionTile(
+                            title: TranslationService.translate('ad_privacy'),
+                            subtitle:
+                                TranslationService.translate('ad_privacy_desc'),
+                            icon: Icons.privacy_tip_rounded,
+                            onTap: ConsentService.showPrivacyOptions,
+                            isDark: isDark,
+                          ),
                         _buildActionTile(
                           title: TranslationService.translate('about'),
-                          subtitle: '${TranslationService.translate('version')} 2.0.7',
+                          subtitle: '${TranslationService.translate('version')} $appVersion',
                           icon: Icons.info_rounded,
                           onTap: _showAboutDialog,
                           isDark: isDark,
@@ -1108,7 +1125,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                       borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
                     ),
                     child: Text(
-                      'Version 2.0.7',
+                      'Version $appVersion',
                       style: AppTextStyles.caption.copyWith(
                         color: AppColors.primary,
                         fontWeight: FontWeight.bold,
@@ -1382,11 +1399,12 @@ class FadeSlideTransition extends StatelessWidget {
 
     return FadeTransition(
       opacity: animation,
-      child: Transform.translate(
-        offset: Tween<Offset>(
-          begin: offset,
-          end: Offset.zero,
-        ).animate(animation).value,
+      child: AnimatedBuilder(
+        animation: animation,
+        builder: (context, child) => Transform.translate(
+          offset: offset * (1 - animation.value),
+          child: child,
+        ),
         child: child,
       ),
     );

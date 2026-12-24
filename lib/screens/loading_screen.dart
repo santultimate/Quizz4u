@@ -12,11 +12,11 @@ import '../services/dynamic_question_service.dart';
 import '../services/community_question_service.dart';
 import '../services/payment_verification_service.dart';
 import '../services/notification_service.dart';
+import '../config/app_version.dart';
 import '../home.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart'; // ✅ Pour le logo "Quizz4U"
 import 'package:firebase_core/firebase_core.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:quizz4u/firebase_options.dart';
 
 /// Écran de chargement qui initialise tous les services
@@ -52,8 +52,8 @@ class _LoadingScreenState extends State<LoadingScreen>
       curve: Curves.easeInOut,
     ));
 
-    // Démarrer l'initialisation
-    _initializeApp();
+    // Afficher d'abord l'écran, initialiser ensuite
+    WidgetsBinding.instance.addPostFrameCallback((_) => _initializeApp());
   }
 
   @override
@@ -64,8 +64,6 @@ class _LoadingScreenState extends State<LoadingScreen>
 
   Future<void> _initializeApp() async {
     try {
-      print('[Loading] ⚡ DÉMARRAGE OPTIMISÉ - Fix ANR v2.0.7');
-
       // Étape 1: TranslationService (CRITIQUE!)
       if (mounted) {
         setState(() {
@@ -98,46 +96,6 @@ class _LoadingScreenState extends State<LoadingScreen>
       );
       print('[Loading] ✅ CachedPreferencesService OK');
 
-      // Étape 2+3: Firebase + MobileAds différés (non bloquants pour l'UI)
-      if (mounted) {
-        setState(() {
-          _loadingText = TranslationService.translate('initializing_audio');
-          _progress = 0.25;
-        });
-      }
-
-      // ⚡ OPTIMISÉ: Audio (NON-BLOQUANT)
-      try {
-        await UnifiedAudioServiceOptimized.instance.initialize().timeout(
-          const Duration(seconds: 2),
-          onTimeout: () {
-            print('[Loading] ⏰ Timeout AudioServiceOpt');
-          },
-        );
-        print('[Loading] ✅ AudioServiceOpt OK');
-      } catch (e) {
-        print('[Loading] ⚠️ Audio skip (non bloquant): $e');
-      }
-
-      // Étape 5: TTS
-      // ⚠️ DÉSACTIVÉ TEMPORAIREMENT - Cause des crashs "Reply already submitted"
-      // setState(() {
-      //   _loadingText = 'Initialisation synthèse vocale...';
-      //   _progress = 0.5;
-      // });
-      // try {
-      //   await MultilingualTTSService.initialize().timeout(
-      //     const Duration(seconds: 3),
-      //     onTimeout: () {
-      //       print('[Loading] ⏰ Timeout TTS');
-      //     },
-      //   );
-      //   print('[Loading] ✅ TTS OK');
-      // } catch (e) {
-      //   print('[Loading] ⚠️ TTS skip: $e');
-      // }
-      print('[Loading] ⚠️ TTS désactivé temporairement (crashs détectés)');
-
       // ⚡ OPTIMISÉ: Étape 6: Questions (RAPIDE: 2-3s au lieu de 10-15s!)
       if (mounted) {
         setState(() {
@@ -168,28 +126,6 @@ class _LoadingScreenState extends State<LoadingScreen>
       );
       print('[Loading] ✅ Progression chargée');
 
-      // Étape 6: Services secondaires (rapide)
-      if (mounted) {
-        setState(() {
-          _loadingText = TranslationService.translate('finalizing');
-          _progress = 0.9;
-        });
-      }
-      _initializeSecondaryServices();
-
-      // Attendre un peu pour l'animation
-      await Future.delayed(const Duration(milliseconds: 500));
-
-      // Navigation vers HomeScreen
-      if (mounted) {
-        setState(() {
-          _loadingText = TranslationService.translate('ready');
-          _progress = 1.0;
-        });
-      }
-
-      await Future.delayed(const Duration(milliseconds: 300));
-
       if (mounted) {
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(
@@ -197,6 +133,8 @@ class _LoadingScreenState extends State<LoadingScreen>
           ),
         );
       }
+      // Après la navigation : ne pas alourdir l'affichage de l'accueil.
+      _initializeSecondaryServices();
     } catch (e, stack) {
       print('[Loading] ❌ Erreur fatale: $e');
       print(stack);
@@ -212,6 +150,8 @@ class _LoadingScreenState extends State<LoadingScreen>
 
   void _initializeSecondaryServices() async {
     try {
+      // Audio : le quiz l'initialise lui-même s'il démarre avant
+      await UnifiedAudioServiceOptimized.instance.initialize();
       // Firebase + Ads après le 1er frame (cold start plus léger)
       try {
         await Firebase.initializeApp(
@@ -221,20 +161,14 @@ class _LoadingScreenState extends State<LoadingScreen>
       } catch (e) {
         print('[Loading] ⚠️ Firebase différé skip: $e');
       }
-      try {
-        await MobileAds.instance.initialize().timeout(const Duration(seconds: 3));
-        print('[Loading] ✅ MobileAds OK (différé)');
-      } catch (e) {
-        print('[Loading] ⚠️ MobileAds différé skip: $e');
-      }
-
       await QuestionTranslationService.initialize();
-      await AdService.initialize();
       await EnhancedPurchaseService.initialize();
       await DynamicQuestionService.initialize();
       await CommunityQuestionService.initialize();
       await PaymentVerificationService.performPeriodicVerification();
       await PaymentVerificationService.cleanupExpiredVerifications();
+      // Formulaire de consentement d'abord, demande de notifications ensuite
+      await AdService.initialize();
       await NotificationService.instance.initialize();
       print('[Loading] ✅ Services secondaires OK');
     } catch (e) {
@@ -302,7 +236,7 @@ class _LoadingScreenState extends State<LoadingScreen>
 
               // Version
               Text(
-                'Quizz4U v2.0.7',
+                'Quizz4U v$appVersion',
                 style: TextStyle(
                   color: Colors.white.withOpacity(0.7),
                   fontSize: 12,

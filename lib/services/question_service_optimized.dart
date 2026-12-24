@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/services.dart';
 import '../models/question_model.dart';
+import 'cached_preferences_service.dart';
 import 'localization_service.dart'; // Pour détecter la langue courante
 
 /// ⚡ QuestionService Optimisé - Fix ANR Google Play Console
@@ -22,7 +23,7 @@ class QuestionServiceOptimized {
   static final Map<String, List<String>> _recentlyUsedQuestions = {};
   static final Map<String, DateTime> _lastPlayedDates = {};
 
-  static const int _maxRecentlyUsed = 15;
+  static const String _recentKeyPrefix = 'recent_questions_';
 
   // ⚡ Configuration des catégories essentielles (chargées en priorité)
   static const List<String> _essentialCategories = [
@@ -318,7 +319,12 @@ class QuestionServiceOptimized {
       }
 
       _allQuestions[category] = questions;
-      _recentlyUsedQuestions[category] = [];
+      // L'historique survit à la fermeture de l'application.
+      final saved = await CachedPreferencesService.getString(
+          '$_recentKeyPrefix$category',
+          defaultValue: '');
+      _recentlyUsedQuestions[category] =
+          saved.isEmpty ? [] : saved.split('|');
       _lastPlayedDates[category] = DateTime.now();
 
       print('[QuestionServiceOpt] ✅ $category: ${questions.length} questions');
@@ -382,54 +388,48 @@ class QuestionServiceOptimized {
     }
 
     // Filtrer les questions récemment utilisées
-    List<QuestionModel> availableQuestions = allQuestionsInCategory.where((q) {
-      return !_recentlyUsedQuestions[category]!.contains(q.id);
-    }).toList();
+    final recent = _recentlyUsedQuestions[category] ??= [];
+    List<QuestionModel> availableQuestions = allQuestionsInCategory
+        .where((q) => !recent.contains(q.id))
+        .toList();
 
     // Si pas assez de questions disponibles, réinitialiser l'historique
     if (availableQuestions.length < count) {
       print('[QuestionServiceOpt] 🔄 Réinitialisation historique $category');
-      _recentlyUsedQuestions[category]!.clear();
+      recent.clear();
       availableQuestions = List<QuestionModel>.from(allQuestionsInCategory);
     }
 
-    // Filtre difficulté (souple) : prioriser le niveau choisi, compléter sinon
-    if (preferredDifficulty != null && preferredDifficulty.isNotEmpty) {
-      final target = _normalizeDifficulty(preferredDifficulty);
-      final preferred = availableQuestions
-          .where((q) => _normalizeDifficulty(q.difficulty) == target)
-          .toList();
-      if (preferred.length >= count) {
-        availableQuestions = preferred;
-      } else if (preferred.isNotEmpty) {
-        final others = availableQuestions
-            .where((q) => _normalizeDifficulty(q.difficulty) != target)
-            .toList()
-          ..shuffle(Random());
-        availableQuestions = [...preferred, ...others];
-      }
-    }
-
-    // Mélanger et sélectionner
+    // Niveau choisi d'abord, complété par les autres. Une question sans
+    // niveau connu compte comme « moyen ».
     availableQuestions.shuffle(Random());
-    int questionsToSelect = min(count, availableQuestions.length);
-    List<QuestionModel> selectedQuestions =
-        availableQuestions.sublist(0, questionsToSelect);
-
-    // Mettre à jour l'historique
-    for (var question in selectedQuestions) {
-      _recentlyUsedQuestions[category]!.add(question.id);
-      if (_recentlyUsedQuestions[category]!.length > _maxRecentlyUsed) {
-        _recentlyUsedQuestions[category]!.removeAt(0);
-      }
+    if (preferredDifficulty != null && preferredDifficulty.isNotEmpty) {
+      final target = normalizeDifficulty(preferredDifficulty);
+      bool matches(QuestionModel q) =>
+          normalizeDifficulty(q.difficulty) == target;
+      availableQuestions = [
+        ...availableQuestions.where(matches),
+        ...availableQuestions.where((q) => !matches(q)),
+      ];
     }
+    final int questionsToSelect = min(count, availableQuestions.length);
+    final selectedQuestions = availableQuestions.sublist(0, questionsToSelect)
+      ..shuffle(Random());
+
+    // Historique : on garde de quoi tirer encore une partie entière de
+    // questions jamais revues.
+    recent.addAll(selectedQuestions.map((q) => q.id));
+    final keep = max(0, allQuestionsInCategory.length - count);
+    if (recent.length > keep) recent.removeRange(0, recent.length - keep);
+    CachedPreferencesService.setString(
+        '$_recentKeyPrefix$category', recent.join('|'));
 
     print('[QuestionServiceOpt] ✅ $questionsToSelect questions pour $category'
         '${preferredDifficulty != null ? " (diff=$preferredDifficulty)" : ""}');
     return selectedQuestions;
   }
 
-  static String _normalizeDifficulty(String? raw) {
+  static String normalizeDifficulty(String? raw) {
     final d = (raw ?? 'medium').toLowerCase().trim();
     switch (d) {
       case 'facile':
@@ -480,6 +480,7 @@ class QuestionServiceOptimized {
   static void resetHistoryForCategory(String category) {
     if (_recentlyUsedQuestions.containsKey(category)) {
       _recentlyUsedQuestions[category]!.clear();
+      CachedPreferencesService.setString('$_recentKeyPrefix$category', '');
       print('[QuestionServiceOpt] 🔄 Historique réinitialisé: $category');
     }
   }
@@ -488,6 +489,7 @@ class QuestionServiceOptimized {
   static void resetAllHistory() {
     _recentlyUsedQuestions.forEach((key, value) {
       value.clear();
+      CachedPreferencesService.setString('$_recentKeyPrefix$key', '');
     });
     print('[QuestionServiceOpt] 🔄 Historique global réinitialisé');
   }

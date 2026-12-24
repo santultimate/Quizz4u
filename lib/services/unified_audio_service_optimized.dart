@@ -107,6 +107,10 @@ class UnifiedAudioServiceOptimized {
 
       // Mode normal pour les effets sonores
       await _effectPlayer.setReleaseMode(ReleaseMode.stop);
+      // Sans « focus » audio : un effet ne met plus la musique en pause.
+      await _effectPlayer.setAudioContext(AudioContext(
+        android: const AudioContextAndroid(audioFocus: AndroidAudioFocus.none),
+      ));
 
       print('[AudioServiceOpt] ✅ Players configurés');
     } catch (e) {

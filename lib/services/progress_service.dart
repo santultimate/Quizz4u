@@ -72,7 +72,7 @@ class ProgressService {
 
   // Ajouter une réponse
   static Future<void> addAnswer(bool isCorrect, int score, String category,
-      {String difficulty = 'mixed'}) async {
+      {String difficulty = 'medium', int? responseSeconds}) async {
     print(
         '[ProgressService] 🎯 Début addAnswer: isCorrect=$isCorrect, score=$score, category=$category, difficulty=$difficulty');
 
@@ -84,6 +84,7 @@ class ProgressService {
 
     _currentProgress?.addAnswer(isCorrect, score);
     _currentProgress?.addCategoryStats(category, isCorrect);
+    _currentProgress?.updateCounters(isCorrect, category, difficulty);
 
     // Debug: Afficher les statistiques de la catégorie après mise à jour
     print(
@@ -138,7 +139,8 @@ class ProgressService {
 
     // Vérifier les nouveaux badges spécialisés
     List<String> newBadges =
-        BadgeService.checkAllBadges(_currentProgress!, category, difficulty);
+        BadgeService.checkAllBadges(_currentProgress!, category, difficulty,
+            responseSeconds: isCorrect ? responseSeconds : null);
     if (newBadges.isNotEmpty) {
       print('[ProgressService] 🏆 Nouveaux badges obtenus: $newBadges');
       await saveProgress(); // Sauvegarder immédiatement les nouveaux badges

@@ -1,4 +1,5 @@
 import '../models/user_progress.dart';
+import 'question_service_optimized.dart';
 
 class BadgeService {
   // Configuration des badges par catégorie
@@ -227,20 +228,20 @@ class BadgeService {
     if (!_categoryBadges.containsKey(category)) return newBadges;
 
     final categoryData = _categoryBadges[category]!;
-    final categoryCorrect = progress.categoryStats[category] ?? 0;
-    final categoryTotal = progress.totalQuestionsAnswered; // Approximation
+    final stats = progress.getCategoryStats(category);
+    final categoryCorrect = stats['correct'] as int;
+    final categoryTotal = stats['total'] as int;
+    final streak = progress.counters['streak:$category'] ?? 0;
 
     // Badge perfect_10 - Score parfait sur 10 questions consécutives
-    if (categoryCorrect >= 10 &&
-        !progress.badges.contains('${category}_perfect_10')) {
+    if (streak >= 10 && !progress.badges.contains('${category}_perfect_10')) {
       newBadges.add('${category}_perfect_10');
       print(
           '[BadgeService] 🏆 Nouveau badge: ${categoryData['perfect_10']?['name']}');
     }
 
     // Badge perfect_20 - Score parfait sur 20 questions consécutives
-    if (categoryCorrect >= 20 &&
-        !progress.badges.contains('${category}_perfect_20')) {
+    if (streak >= 20 && !progress.badges.contains('${category}_perfect_20')) {
       newBadges.add('${category}_perfect_20');
       print(
           '[BadgeService] 🏆 Nouveau badge: ${categoryData['perfect_20']?['name']}');
@@ -265,9 +266,7 @@ class BadgeService {
       UserProgress progress, String difficulty) {
     List<String> newBadges = [];
 
-    // Pour l'instant, on simule les badges de difficulté
-    // Dans une version future, on pourrait tracker les questions par difficulté
-    if (progress.totalQuestionsAnswered >= 100 &&
+    if ((progress.counters['correct:$difficulty'] ?? 0) >= 100 &&
         !progress.badges.contains('${difficulty}_master')) {
       newBadges.add('${difficulty}_master');
       print(
@@ -278,19 +277,21 @@ class BadgeService {
   }
 
   // Vérifier les badges spéciaux
-  static List<String> checkSpecialBadges(UserProgress progress) {
+  static List<String> checkSpecialBadges(UserProgress progress,
+      {int? responseSeconds}) {
     List<String> newBadges = [];
 
-    // Badge speed_demon (simulation)
-    if (progress.totalQuestionsAnswered >= 10 &&
+    // Bonne réponse en moins de 5 secondes
+    if (responseSeconds != null &&
+        responseSeconds < 5 &&
         !progress.badges.contains('speed_demon')) {
       newBadges.add('speed_demon');
       print(
           '[BadgeService] 🏆 Nouveau badge: ${_specialBadges['speed_demon']!['name']}');
     }
 
-    // Badge streak_master
-    if (progress.correctAnswers >= 15 &&
+    // 15 bonnes réponses d'affilée
+    if ((progress.counters['streak'] ?? 0) >= 15 &&
         !progress.badges.contains('streak_master')) {
       newBadges.add('streak_master');
       print(
@@ -298,7 +299,8 @@ class BadgeService {
     }
 
     // Badge variety_expert
-    if (progress.categoryStats.length >= 5 &&
+    if (progress.getAllCategoryStats().length >=
+            QuestionServiceOptimized.categoryFiles.length &&
         !progress.badges.contains('variety_expert')) {
       newBadges.add('variety_expert');
       print(
@@ -310,7 +312,8 @@ class BadgeService {
 
   // Vérifier tous les badges
   static List<String> checkAllBadges(
-      UserProgress progress, String category, String difficulty) {
+      UserProgress progress, String category, String difficulty,
+      {int? responseSeconds}) {
     List<String> allNewBadges = [];
 
     // Badges par catégorie
@@ -320,7 +323,8 @@ class BadgeService {
     allNewBadges.addAll(checkDifficultyBadges(progress, difficulty));
 
     // Badges spéciaux
-    allNewBadges.addAll(checkSpecialBadges(progress));
+    allNewBadges
+        .addAll(checkSpecialBadges(progress, responseSeconds: responseSeconds));
 
     // Ajouter les nouveaux badges
     for (String badge in allNewBadges) {
@@ -336,9 +340,12 @@ class BadgeService {
   static Map<String, dynamic>? getBadgeInfo(String badgeId) {
     // Chercher dans les badges par catégorie
     for (String category in _categoryBadges.keys) {
-      if (_categoryBadges[category]!.containsKey(badgeId)) {
-        return _categoryBadges[category]![badgeId];
-      }
+      // Les identifiants enregistrés sont préfixés par la catégorie.
+      final info = _categoryBadges[category]!;
+      final key = badgeId.startsWith('${category}_')
+          ? badgeId.substring(category.length + 1)
+          : badgeId;
+      if (info.containsKey(key)) return info[key];
     }
 
     // Chercher dans les badges de difficulté

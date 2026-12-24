@@ -191,9 +191,12 @@ class _CategorySelectionScreenState extends State<CategorySelectionScreen>
             Navigator.of(context).pop();
           },
         ),
-        title: Text(
-          TranslationService.translate('choose_your_challenge'),
-          style: AppTextStyles.h2.copyWith(color: Colors.white),
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            TranslationService.translate('choose_your_challenge'),
+            style: AppTextStyles.h2.copyWith(color: Colors.white),
+          ),
         ),
         centerTitle: true,
       ),
@@ -422,11 +425,12 @@ class FadeSlideTransition extends StatelessWidget {
 
     return FadeTransition(
       opacity: animation,
-      child: Transform.translate(
-        offset: Tween<Offset>(
-          begin: offset,
-          end: Offset.zero,
-        ).animate(animation).value,
+      child: AnimatedBuilder(
+        animation: animation,
+        builder: (context, child) => Transform.translate(
+          offset: offset * (1 - animation.value),
+          child: child,
+        ),
         child: child,
       ),
     );

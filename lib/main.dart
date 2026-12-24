@@ -38,6 +38,9 @@ class _MyAppState extends State<MyApp> {
   String _themeMode = 'système';
   StreamSubscription<String>? _languageSubscription;
   String _currentLanguage = 'fr'; // Langue actuelle pour forcer le rebuild
+  // Augmente quand l'utilisateur change de langue (pas à la lecture initiale,
+  // qui relancerait tout l'écran de chargement).
+  int _languageRevision = 0;
 
   @override
   void initState() {
@@ -78,6 +81,7 @@ class _MyAppState extends State<MyApp> {
       if (mounted) {
         setState(() {
           _currentLanguage = language;
+          _languageRevision++;
         });
         print('[MyApp] ✅ Interface complète rechargée avec langue: $language');
       }
@@ -102,7 +106,7 @@ class _MyAppState extends State<MyApp> {
   Widget build(BuildContext context) {
     return MaterialApp(
       key: ValueKey(
-          _currentLanguage), // Clé qui change avec la langue pour forcer le rebuild
+          _languageRevision), // Clé qui change avec la langue pour forcer le rebuild
       title: 'Quizz4u',
       theme: _buildTheme(Brightness.light),
       darkTheme: _buildTheme(Brightness.dark),

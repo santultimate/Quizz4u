@@ -1,0 +1,54 @@
+<fr-FR>
+• Défi quotidien réparé : il revient bien chaque jour
+• Nouveau : bonus de série, jokers 50/50 et +15 s
+• Nouvel écran de résultats avec vos erreurs expliquées
+• La bonne réponse est clairement indiquée
+• Des questions qui ne se répètent plus d'une partie à l'autre
+• Lecture vocale plus rapide et blocages corrigés
+• Statistiques et badges corrigés
+</fr-FR>
+<en-US>
+• Daily challenge fixed: it's back every day
+• New: streak bonus, 50/50 and +15 s jokers
+• New results screen with your mistakes explained
+• The right answer is now clearly shown
+• Questions no longer repeat from one game to the next
+• Faster voice reading and freezes fixed
+• Stats and badges fixed
+</en-US>
+<es-ES>
+• Desafío diario corregido: vuelve cada día
+• Nuevo: bonus de racha, comodines 50/50 y +15 s
+• Nueva pantalla de resultados con tus errores explicados
+• La respuesta correcta se ve claramente
+• Las preguntas ya no se repiten de una partida a otra
+• Lectura por voz más rápida y bloqueos corregidos
+• Estadísticas e insignias corregidas
+</es-ES>
+<ar>
+• إصلاح التحدي اليومي: يعود كل يوم
+• جديد: مكافأة السلسلة ووسيلتا 50/50 و15 ثانية إضافية
+• شاشة نتائج جديدة مع شرح أخطائك
+• الإجابة الصحيحة تظهر بوضوح
+• لم تعد الأسئلة تتكرر من لعبة إلى أخرى
+• قراءة صوتية أسرع وإصلاح حالات التجمد
+• إصلاح الإحصائيات والشارات
+</ar>
+<hi-IN>
+• दैनिक चुनौती ठीक की गई: अब हर दिन लौटती है
+• नया: सिलसिला बोनस, 50/50 और +15 सेकंड जोकर
+• आपकी गलतियों की व्याख्या के साथ नई परिणाम स्क्रीन
+• सही उत्तर अब साफ़ दिखता है
+• प्रश्न अब हर खेल में दोहराए नहीं जाते
+• तेज़ आवाज़ वाचन, ऐप रुकने की समस्या ठीक
+• आँकड़े और बैज ठीक किए गए
+</hi-IN>
+<zh-CN>
+• 修复每日挑战：现在每天都会更新
+• 新增：连对奖励、50/50 和加时 15 秒
+• 全新结果页面，附错题解析
+• 正确答案清晰显示
+• 连续两局的题目不再重复
+• 语音朗读更快，修复卡顿
+• 修复统计和徽章
+</zh-CN>

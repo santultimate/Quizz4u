@@ -9,7 +9,7 @@ class AdMobConfig {
   static const String interstitialAdUnitId =
       'ca-app-pub-7487587531173203/7039095147';
   static const String rewardedAdUnitId =
-      'ca-app-pub-7487587531173203/8463537623';
+      'ca-app-pub-7487587531173203/2795759696';
 
   // IDs de test Google (pour développement uniquement)
   static const String testBannerAdUnitId =
